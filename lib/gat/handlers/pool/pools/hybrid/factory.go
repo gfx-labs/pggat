@@ -27,6 +27,10 @@ func (T *Factory) CaddyModule() caddy.ModuleInfo {
 }
 
 func (T *Factory) Provision(ctx caddy.Context) error {
+	if T.Classify && !classificationAvailable {
+		return fmt.Errorf("hybrid pool: classify requires pggat built with CGO_ENABLED=1")
+	}
+
 	T.Logger = ctx.Logger()
 
 	if T.RawCritics != nil {

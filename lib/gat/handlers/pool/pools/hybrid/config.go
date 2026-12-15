@@ -14,6 +14,8 @@ import (
 )
 
 type Config struct {
+	Classify bool `json:"classify,omitempty"`
+
 	ClientAcquireTimeout caddy.Duration `json:"client_acquire_timeout,omitempty"`
 
 	ServerResetQuery        string         `json:"server_reset_query,omitempty"`

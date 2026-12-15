@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/google/uuid"
+	"k8s.io/utils/lru"
 
 	"gfx.cafe/gfx/pggat/lib/bouncer/bouncers/v2"
 	"gfx.cafe/gfx/pggat/lib/fed"
@@ -29,7 +30,8 @@ import (
 )
 
 type Pool struct {
-	config Config
+	config          Config
+	classifications *lru.Cache
 
 	primary spool.Pool
 	replica spool.Pool
@@ -51,6 +53,9 @@ func NewPool(ctx context.Context, config Config) *Pool {
 		tracer: otel.Tracer("hybrid-pool", trace.WithInstrumentationAttributes(
 			attribute.String("component", "gfx.cafe/gfx/pggat/lib/gat/handlers/pool/pools/hybrid/pool.go"),
 		)),
+	}
+	if config.Classify && classificationAvailable {
+		p.classifications = lru.New(1024)
 	}
 	go p.primary.ScaleLoop(ctx)
 	go p.replica.ScaleLoop(ctx)
@@ -265,8 +270,11 @@ func (T *Pool) serveRW(ctx context.Context, l prom.PoolHybridLabels, conn *fed.C
 
 		client.SetState(metrics.ConnStateAwaitingServer, nil, false)
 
-		// try replica first (if it isn't empty)
-		if !T.replica.Empty() {
+		tryReplica := !T.replica.Empty()
+		if tryReplica && T.config.Classify {
+			packet, tryReplica = T.classifyPacket(packet, eqpa)
+		}
+		if tryReplica {
 			start := time.Now()
 			replica = T.replica.Acquire(client.ID)
 			if replica == nil {

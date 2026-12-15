@@ -103,6 +103,33 @@ Using LISTEN commands in this mode will lead to undefined behavior (you may not 
 ### Session Pooling
 Send each session to a new node. This mode supports all postgres features, but will not balance as well unless clients make new sessions often.
 
+## Hybrid SQL classification
+
+By default, a hybrid pool tries a replica first when one is configured. To classify SQL before choosing a server, put `classify` on its own line inside the Gatfile's `pool hybrid` block. It takes no arguments.
+
+```caddyfile
+pool hybrid {
+    classify
+}
+```
+
+In native JSON, set `classify` in the handler's `pool` object:
+
+```json
+{
+  "pool": {
+    "pool": "hybrid",
+    "classify": true
+  }
+}
+```
+
+In the default `hybrid.mode=rw`, classification sends known read-only queries to a replica when available. Writes, ambiguous or unparseable SQL, and requests without identifiable SQL go directly to the primary. If a replica reports a read-only transaction error (SQLSTATE `25006`), pggat still retries on the primary. Explicit startup overrides bypass classification: `hybrid.mode=ro` uses only replicas and `hybrid.mode=wo` uses only the primary.
+
+Each enabled pool keeps a bounded cache of classification decisions keyed by exact SQL text, not query results. Omit the flag or set `"classify": false` in JSON to keep the default routing.
+
+Classification requires CGO. The Docker image includes it. The standalone release binary is built with `CGO_ENABLED=0` and rejects `classify` when enabled. To build a standalone binary with classification, install a C compiler and run `CGO_ENABLED=1 go build -o pggat ./cmd/pggat`.
+
 ## Unsupported features
 One day these will maybe be supported
 - Reserve pool (for serving long-stalled clients)
