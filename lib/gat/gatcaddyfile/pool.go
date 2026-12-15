@@ -206,6 +206,10 @@ func init() {
 	})
 
 	RegisterDirective(Pool, "hybrid", func(d *caddyfile.Dispenser, warnings *[]caddyconfig.Warning) (caddy.Module, error) {
+		if d.NextArg() {
+			return nil, d.ArgErr()
+		}
+
 		module := hybrid.Factory{
 			Config: hybrid.Config{
 				ClientAcquireTimeout:       defaultClientAcquireTimeout,
@@ -219,6 +223,13 @@ func init() {
 		for nesting := d.Nesting(); d.NextBlock(nesting); {
 			directive := d.Val()
 			switch directive {
+			case "classify":
+				// NextBlock also visits extra arguments of the previous directive.
+				d.Prev()
+				if !d.NextLine() || d.NextArg() {
+					return nil, d.Err("classify must be on its own line without arguments")
+				}
+				module.Classify = true
 			case "idle_timeout":
 				if !d.NextArg() {
 					return nil, d.ArgErr()
